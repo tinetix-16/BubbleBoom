@@ -1,0 +1,13 @@
+{
+  "id": "./",
+  "name": "BubbleBoom",
+  "short_name": "BubbleBoom",
+  "description": "Une burbujas de colores y hazlas explotar",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#18181B",
+  "theme_color": "#18181B"
+}

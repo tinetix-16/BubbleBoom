@@ -1,0 +1,15 @@
+// Red primero (siempre lo último si hay conexión) y copia guardada para jugar sin ella.
+// Otras webs comparten este dominio, así que solo se tocan las copias que empiezan por "bubbleboom-".
+const CACHE='bubbleboom-v1';
+const SHELL=['./','manifest.webmanifest'];
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>Promise.all(SHELL.map(u=>c.add(new Request(u,{cache:'reload'})).catch(()=>{})))).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('bubbleboom-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{
+  const r=e.request,u=new URL(r.url),fuente=/^fonts\.(googleapis|gstatic)\.com$/.test(u.hostname);
+  if(r.method!=='GET'||(!fuente&&u.origin!==location.origin)||u.searchParams.has('comprobar'))return;
+  const page=r.mode==='navigate',key=page?'./':r;
+  const saved=()=>caches.open(CACHE).then(c=>c.match(key,{ignoreSearch:!fuente}));
+  const net=fetch(page?new Request(r.url,{cache:'no-cache'}):r).then(res=>{if(res.ok||res.type==='opaque'){const cp=res.clone();e.waitUntil(caches.open(CACHE).then(c=>c.put(key,cp)))}return res});
+  const slow=new Promise(ok=>setTimeout(ok,3000)).then(saved).then(m=>m||net);
+  e.respondWith(Promise.race([net,slow]).catch(()=>saved().then(m=>m||Response.error())));
+});

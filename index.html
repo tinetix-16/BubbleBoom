@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>BubbleBoom</title>
+<meta name="app-version" content="v0.1">
+<meta name="description" content="Une burbujas de colores y hazlas explotar">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#18181B">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BubbleBoom">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;800&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#18181B;--ink:#F2F2F4;--mut:#B4B4BD;--card:#2B2B31;--line:#36363D;--y:#FFC928}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:500 17px/1.4 Outfit,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font:600 18px/1 Outfit,system-ui,sans-serif;border:0;cursor:pointer;color:inherit}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:relative;height:100vh;height:100dvh;max-width:600px;margin:auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{padding:12px 20px 10px;display:grid;gap:12px;flex:none}
+.fila{display:flex;align-items:center;justify-content:space-between}
+#pts{font-size:44px;font-weight:800;line-height:44px;font-variant-numeric:tabular-nums}
+.dcha{display:flex;align-items:center;gap:14px}
+#tie{font-size:20px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums}
+.ico{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center;padding:0}
+#tubo{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+#nivel{height:100%;width:100%;background:var(--y);transform:scaleX(0);transform-origin:left}
+#caja{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#aviso{position:absolute;left:20px;right:20px;top:6px;text-align:center;text-wrap:balance;font-weight:600;font-size:18px;text-shadow:0 0 6px #18181B,0 0 6px #18181B;pointer-events:none}
+</style>
+<div id="app">
+<header>
+<div class="fila"><div id="pts">0</div><div class="dcha"><span id="tie">0:00</span><button class="ico" id="son" aria-label="Sonido" aria-pressed="true"></button><button class="ico" id="pau" aria-label="Pausa"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path d="M5 3V15M13 3V15" stroke="#F2F2F4" stroke-width="3.500" stroke-linecap="round"/></svg></button></div></div>
+<div id="tubo" role="img" aria-label="Lo llena que está la pantalla"><div id="nivel"></div></div>
+</header>
+<div id="caja"><canvas id="cv" role="img" aria-label="Zona de juego. Se juega arrastrando burbujas con el dedo o el ratón."></canvas><div id="aviso" aria-live="polite"></div></div>
+<style>
+.capa{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:rgba(24,24,27,.8);z-index:2}
+#ini{background:none;pointer-events:none}#ini button{pointer-events:auto}
+.capa h1{font-size:46px;font-weight:800;line-height:1.05;margin:0}
+.capa p{margin:0;color:var(--ink);max-width:19em;text-wrap:balance}
+.gran{font-size:84px;font-weight:800;line-height:1;color:var(--y);font-variant-numeric:tabular-nums}
+.capa .mut{color:var(--mut)}
+.prin{background:var(--y);color:#1B1B1F;font-weight:800;font-size:22px;height:64px;padding:0 48px;border-radius:32px;margin-top:10px}
+.sec{background:var(--card);height:52px;padding:0 30px;border-radius:26px}
+</style>
+<section class="capa" id="ini"><h1>Bubble<br>Boom</h1><p>Arrastra una burbuja hasta las de su color y suéltala cuando sea grande.</p><button class="prin" id="jugar">Jugar</button><p class="mut" id="recIni"></p></section>
+<section class="capa" id="pausa" hidden><h1>En pausa</h1><button class="prin" id="seguir">Seguir</button><button class="sec" id="otra2">Empezar de nuevo</button></section>
+<section class="capa" id="fin" hidden><p id="finT">Pantalla llena</p><div class="gran" id="finP">0</div><p id="finR"></p><p class="mut" id="finD"></p><button class="prin" id="otra">Otra partida</button></section>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('cv'),VTA=Math.PI*2,rnd=Math.random;
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+// Colores de Bubble Trip
+const COL=['#FFC928','#0072BC','#D9263C','#00A651'],TXT=['#1B1B1F','#fff','#fff','#fff'];
+// Ajustes de dificultad: entrada = burbujas nuevas por segundo al empezar; acelera = cuánto sube cada segundo
+const J={iniciales:34,lleno:.6,entrada:1.7,acelera:.03,pinchosCada:28,pinchosMax:4,minimo:3,arrasa:5};
+let X=cv.getContext('2d'),W=390,H=640,K=1,D=1;
+let B=[],N=[],EX=[],AB=[],R=[],F=[],g=null,dedo=null;
+let modo='inicio',t0=0,tiempo=0,pts=0,record=0,mejor=0,explosiones=0,cuenta=0,tiembla=0,freno=0,aprendido=false,sonido=true,raf=0,muestra=0,avT=0;
+try{record=+localStorage.getItem('burbujas-record')||0;aprendido=localStorage.getItem('burbujas-sabe')==='1';sonido=localStorage.getItem('burbujas-sonido')!=='no'}catch(e){}
+const guarda=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},num=n=>Math.round(n).toLocaleString('es-ES',{useGrouping:'always'});
+
+// ---------- Sonido ----------
+let ac=null;
+function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function nota(f,d,v,a,tipo,esp=0){if(!ac||!sonido)return;try{const o=ac.createOscillator(),q=ac.createGain(),n=ac.currentTime+esp;o.type=tipo||'sine';o.frequency.setValueAtTime(f,n);if(a)o.frequency.exponentialRampToValueAtTime(a,n+d);q.gain.setValueAtTime(.0001,n);q.gain.exponentialRampToValueAtTime(v,n+.008);q.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(q);q.connect(ac.destination);o.start(n);o.stop(n+d+.02)}catch(e){}}
+const ESC=[0,2,4,7,9],plop=n=>{const i=Math.min(n,16)-1,f=294*2**((ESC[i%5]+12*Math.floor(i/5))/12);nota(f*.75,.14,.16,f)};
+const vibra=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+// ---------- Burbuja de cristal, pintada una vez por color ----------
+function cristal(c,L){const e=document.createElement('canvas');e.width=e.height=L;const x=e.getContext('2d'),q=L/2-1,hx=-.34*q,hy=-.42*q,an=Math.atan2(hy,hx),d=(a,b,r)=>{x.beginPath();x.arc(a,b,r,0,VTA)};x.translate(L/2,L/2);
+ d(0,0,q);x.fillStyle=c;x.fill();
+ let h=x.createRadialGradient(-hx*.25,-hy*.25,q*.1,0,0,q);h.addColorStop(0,'rgba(24,24,27,.12)');h.addColorStop(1,'rgba(24,24,27,0)');x.fillStyle=h;x.fill();
+ h=x.createRadialGradient(hx*.75,hy*.75,q*.35,hx*.28,hy*.28,q*1.22);h.addColorStop(0,'rgba(0,0,0,0)');h.addColorStop(1,'rgba(0,0,0,.36)');x.fillStyle=h;x.fill();
+ h=x.createRadialGradient(hx,hy,0,hx,hy,q*.85);h.addColorStop(0,'rgba(255,255,255,.5)');h.addColorStop(.35,'rgba(255,255,255,.13)');h.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=h;x.fill();
+ x.lineCap='round';x.beginPath();x.arc(0,0,q*.92,an+Math.PI-.8,an+Math.PI+.8);x.strokeStyle='rgba(255,255,255,.34)';x.lineWidth=q*.055;x.stroke();
+ d(0,0,q*.985);x.strokeStyle='rgba(255,255,255,.3)';x.lineWidth=q*.03;x.stroke();
+ x.beginPath();x.arc(0,0,q*.87,an-.4,an+.24);x.strokeStyle=x.fillStyle='rgba(255,255,255,.95)';x.lineWidth=q*.08;x.stroke();d(Math.cos(an+.48)*q*.87,Math.sin(an+.48)*q*.87,q*.045);x.fill();return e}
+const SP=COL.map(c=>[cristal(c,160),cristal(c,560)]);
+const disco=(x,y,r)=>{X.beginPath();X.arc(x,y,Math.max(0,r),0,VTA)};
+function bola(b,r=b.r){const w=(b.wb||0)*Math.sin(b.wt||0);X.save();X.translate(b.x,b.y);if(w){X.rotate(b.wa);X.scale(1+w,1-w);X.rotate(-b.wa)}X.drawImage(SP[b.k][r*D>85?1:0],-r,-r,r*2,r*2);X.restore()}
+const temblor=(b,f,a)=>{if(f>(b.wb||0)){b.wb=f;b.wa=a;b.wt=b.wt||1.2}};
+const calma=(b,d)=>{if(b.wb){b.wt+=d*21;b.wb*=.03**d;if(b.wb<.004){b.wb=0;b.wt=0}}};
+
+// Puente que se estira entre dos burbujas del mismo color
+function puente(a,qa,b,qb,col){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),mx=qa+qb+16*K;if(d<=Math.abs(qa-qb)+1||d>mx)return;let u1=0,u2=0;if(d<qa+qb){u1=Math.acos((qa*qa+d*d-qb*qb)/(2*qa*d));u2=Math.acos((qb*qb+d*d-qa*qa)/(2*qb*d))}
+ const an=Math.atan2(dy,dx),mm=Math.acos((qa-qb)/d),v=.5*Math.min(1,(mx-d)/(14*K)),w1=u1+(mm-u1)*v,w2=u2+(Math.PI-u2-mm)*v,P=(c,q,r)=>[c.x+Math.cos(q)*r,c.y+Math.sin(q)*r],a1=an+w1,a2=an-w1,b1=an+Math.PI-w2,b2=an-Math.PI+w2,p1=P(a,a1,qa),p2=P(a,a2,qa),p3=P(b,b1,qb),p4=P(b,b2,qb),h=Math.min(1.2,Math.hypot(p1[0]-p3[0],p1[1]-p3[1])/(qa+qb))*Math.min(1,d*2/(qa+qb)),Q=Math.PI/2,m=(p,q,l)=>[p[0]+Math.cos(q)*l,p[1]+Math.sin(q)*l];
+ X.beginPath();X.moveTo(...p1);X.bezierCurveTo(...m(p1,a1-Q,qa*h),...m(p3,b1+Q,qb*h),...p3);X.lineTo(...p4);X.bezierCurveTo(...m(p4,b2-Q,qb*h),...m(p2,a2+Q,qa*h),...p2);X.closePath();X.fillStyle=col;X.fill()}
+
+// ---------- Crear cosas ----------
+const radio=()=>(15+rnd()*8)*K;
+function nueva(borde){const r=radio();let x=r+rnd()*(W-2*r),y=r+rnd()*(H-2*r);if(borde){const s=Math.floor(rnd()*4);if(s===0)x=-r;else if(s===1)x=W+r;else if(s===2)y=-r;else y=H+r}return{x,y,r,vx:0,vy:0,k:Math.floor(rnd()*4),a:rnd()*VTA,entra:borde}}
+function pincho(){const a=rnd()*VTA,v=40*K;N.push({x:rnd()<.5?20:W-20,y:20+rnd()*(H-40),vx:Math.cos(a)*v,vy:Math.sin(a)*v,t:0})}
+function pompa(x,y,r,k,esp=0,fuerza=1){const n=Math.round(12+r/K*.45);EX.push({x,y,r,k,t:-esp,a:rnd()*VTA,g:Array.from({length:Math.min(46,n)},()=>({a:rnd()*VTA,v:(60+rnd()*190)*fuerza*K,r:(1.1+rnd()*3.1)*K*(r>50*K?1.5:1),l:.3+rnd()*.4}))})}
+const texto=(x,y,s,z,s2)=>F.push({x,y,s,z,s2,t:0});
+const llena=()=>{let s=g?g.rf*g.rf:0;for(const b of B)s+=b.r*b.r;return s*Math.PI/(W*H)};
+function aviso(s,d=2.6){$('aviso').textContent=s;avT=d}
+
+function tam(){const c=$('caja'),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;const ow=W,oh=H;W=w;H=h;K=Math.sqrt(W*H/163200);D=Math.min(3,devicePixelRatio||1);cv.width=Math.round(W*D);cv.height=Math.round(H*D);for(const L of[B,N])for(const b of L){b.x*=W/ow;b.y*=H/oh}pinta()}
+
+// ---------- Partida ----------
+function empieza(){audio();B=[];N=[];EX=[];AB=[];R=[];F=[];g=dedo=null;tiempo=pts=mejor=explosiones=cuenta=muestra=tiembla=freno=0;for(let i=0;i<J.iniciales;i++)B.push(nueva(false));
+ for(let k=0;k<60;k++)separa(true);pincho();modo='juego';for(const i of['ini','pausa','fin'])$(i).hidden=true;aviso(aprendido?'':'Arrastra una burbuja hasta otra de su color',99);marca();sigue()}
+function acaba(){if(g)suelta(true);modo='fin';dedo=null;const nuevo=pts>record;if(nuevo){record=pts;guarda('burbujas-record',pts)}B.forEach((b,i)=>pompa(b.x,b.y,b.r,b.k,.25+i*.018));B=[];AB=[];aviso('');nota(330,.7,.2,60);vibra([40,60,120]);
+ setTimeout(()=>{if(modo!=='fin')return;$('finP').textContent=num(pts);$('finR').textContent=nuevo&&pts?'¡Nuevo récord!':'Tu récord: '+num(record);$('finD').textContent=mejor?`Tu bola más grande fue de ${mejor} burbujas, en ${reloj(tiempo)}`:'';$('fin').hidden=false;$('otra').focus({preventScroll:true})},1500)}
+function para(){if(modo!=='juego')return;if(g)suelta(true);dedo=null;modo='pausa';$('pausa').hidden=false;$('seguir').focus({preventScroll:true})}
+const reloj=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function marca(){$('tie').textContent=reloj(tiempo);const f=Math.min(1,llena()/J.lleno);$('nivel').style.transform=`scaleX(${f})`;$('nivel').style.background=f>.8?'#D9263C':'#FFC928'}
+
+function coge(){if(modo!=='juego'||g||!dedo)return;let m=null,md=16*K;for(const b of B){const l=Math.hypot(b.x-dedo.x,b.y-dedo.y)-b.r;if(l<md){md=l;m=b}}if(!m)return;B.splice(B.indexOf(m),1);g=m;g.n=1;g.rf=g.r;g.parts=[g.r];g.entra=false;temblor(g,.12,0);plop(1)}
+function deshaz(b){b.parts.forEach((r,i)=>{const a=i/b.parts.length*VTA+rnd()*.3;B.push({x:b.x+Math.cos(a)*b.r*.6,y:b.y+Math.sin(a)*b.r*.6,r,k:b.k,vx:Math.cos(a)*250*K,vy:Math.sin(a)*250*K,a,wb:.14,wa:a,wt:1})})}
+const alcance=b=>b.rf+(24+b.n*7)*K;
+function suelta(sinExplotar){const b=g;g=null;dedo=null;if(!b)return;
+ for(const e of AB)e.fin=1;AB=[];
+ if(b.n<J.minimo||sinExplotar){if(b.n===1){b.vx=lim(b.vx,480*K);b.vy=lim(b.vy,480*K);B.push(b)}else{deshaz(b);if(!sinExplotar)aviso('Hacen falta 3 o más')}return}
+ const n=b.n,rad=alcance(b),cae=[];for(const o of B){const x=o.x-b.x,y=o.y-b.y,l=Math.hypot(x,y)||1;if(n>=J.arrasa&&l<rad)cae.push([o,l]);else{const p=Math.max(0,1-l/(rad*2.3))*680*K;o.vx+=x/l*p;o.vy+=y/l*p;if(p>40)temblor(o,Math.min(.17,p/(3000*K)),Math.atan2(y,x))}}
+ for(const [o,l] of cae){B.splice(B.indexOf(o),1);pompa(o.x,o.y,o.r,o.k,.04+l/(rad||1)*.2)}
+ cae.forEach((_,i)=>nota(520+i*45,.09,.07,900+i*60,'sine',.06+i*.035));
+ pompa(b.x,b.y,b.r,b.k,0,1+Math.min(1.2,n*.07));R.push({x:b.x,y:b.y,m:rad,k:b.k,t:0});
+ const v=n*n*10+cae.length*20;pts+=v;explosiones++;mejor=Math.max(mejor,n);texto(b.x,b.y,'+'+num(v),Math.min(60,30+n*2.4),cae.length?`${n} unidas y ${cae.length} ${cae.length===1?'vecina':'vecinas'}`:'');
+ tiembla=n>=J.arrasa?Math.min(.45,.14+n*.02):0;freno=n>=J.arrasa?.07:0;nota(200+n*4,.45,.34,38);nota(720,.13,.09,1700,'triangle');vibra(Math.min(70,12+n*4));
+ if(!aprendido){aprendido=true;guarda('burbujas-sabe','1');aviso('¡Eso es! Con 5 o más arrasas todo el círculo',4)}else if(n>=12)aviso(`¡Bola de ${n}! Bestial`);marca()}
+const lim=(v,m)=>Math.max(-m,Math.min(m,v));
+
+// ---------- Movimiento ----------
+function separa(ini){for(let i=0;i<B.length;i++){const a=B[i];for(let j=i+1;j<B.length;j++){const b=B[j],x=b.x-a.x,y=b.y-a.y,m=a.r+b.r;if(x>m||x<-m||y>m||y<-m)continue;const l=Math.hypot(x,y)||.01,o=(m-l)/2;if(o>0){const ux=x/l*o,uy=y/l*o;a.x-=ux;a.y-=uy;b.x+=ux;b.y+=uy}}
+  if(g){const x=a.x-g.x,y=a.y-g.y,l=Math.hypot(x,y)||.01,o=a.r+g.r-l;if(o>0&&a.k!==g.k){a.x+=x/l*o;a.y+=y/l*o;if(o>1.5*K)temblor(a,.08,Math.atan2(y,x))}}
+  if(!a.entra||ini){a.x=Math.max(a.r,Math.min(W-a.r,a.x));a.y=Math.max(a.r,Math.min(H-a.r,a.y))}}}
+function paso(d){tiempo+=d;cuenta+=d;
+ if(cuenta>1/(J.entrada+tiempo*J.acelera)){cuenta=0;B.push(nueva(true))}
+ if(N.length<Math.min(J.pinchosMax,1+Math.floor(tiempo/J.pinchosCada))){pincho();aviso('Ha entrado otro pincho')}
+ if(g){const ox=g.x,oy=g.y,e=1-Math.exp(-d*Math.max(9,24-g.n*.9));g.r+=(g.rf-g.r)*(1-Math.exp(-d*14));if(dedo){g.x+=(dedo.x-g.x)*e;g.y+=(dedo.y-g.y)*e}g.x=Math.max(g.r,Math.min(W-g.r,g.x));g.y=Math.max(g.r,Math.min(H-g.r,g.y));g.vx=g.vx*.6+(g.x-ox)/d*.4;g.vy=g.vy*.6+(g.y-oy)/d*.4;
+  for(let i=B.length-1;i>=0;i--){const b=B[i];if(b.k===g.k&&Math.hypot(b.x-g.x,b.y-g.y)<b.r+g.r+4*K){B.splice(i,1);g.n++;g.parts.push(b.r);g.rf=Math.min(Math.min(W,H)*.23,Math.sqrt(g.rf*g.rf+b.r*b.r*.8));b.t=0;b.d0=Math.hypot(b.x-g.x,b.y-g.y);b.an=Math.atan2(b.y-g.y,b.x-g.x);b.r0=b.r;AB.push(b);temblor(g,.1,b.an);plop(g.n);vibra(6);if(!aprendido)aviso(g.n>=3?'¡Suelta para que explote!':'Otra más',99)}}}
+ for(let i=AB.length-1;i>=0;i--){const b=AB[i];b.t+=d/.17;if(b.t>=1||!g){AB.splice(i,1);continue}const l=b.d0*(1-b.t*b.t);b.x=g.x+Math.cos(b.an)*l;b.y=g.y+Math.sin(b.an)*l;b.r=b.r0*(1-.35*b.t)}
+ const f=.25**d;for(const b of B){b.a+=(rnd()-.5)*d*5;b.vx+=Math.cos(b.a)*32*K*d;b.vy+=Math.sin(b.a)*32*K*d;if(b.entra){b.vx+=(W/2-b.x)*d*.9;b.vy+=(H/2-b.y)*d*.9;if(b.x>b.r&&b.x<W-b.r&&b.y>b.r&&b.y<H-b.r)b.entra=false}b.vx*=f;b.vy*=f;b.px=b.x;b.py=b.y;b.x+=b.vx*d;b.y+=b.vy*d;calma(b,d)}
+ if(g)calma(g,d);for(let k=0;k<5;k++)separa();
+ for(const b of B){b.vx=lim((b.x-b.px)/d,500*K);b.vy=lim((b.y-b.py)/d,500*K);if(!b.entra){if(b.x<=b.r+.1)b.vx=Math.abs(b.vx)*.7;if(b.x>=W-b.r-.1)b.vx=-Math.abs(b.vx)*.7;if(b.y<=b.r+.1)b.vy=Math.abs(b.vy)*.7;if(b.y>=H-b.r-.1)b.vy=-Math.abs(b.vy)*.7}}
+ for(const n of N){n.t+=d;const m=15*K;n.x+=n.vx*d;n.y+=n.vy*d;if(n.x<m)n.vx=Math.abs(n.vx);if(n.x>W-m)n.vx=-Math.abs(n.vx);if(n.y<m)n.vy=Math.abs(n.vy);if(n.y>H-m)n.vy=-Math.abs(n.vy);
+  if(g&&g.n>1&&n.t>1.8&&Math.hypot(n.x-g.x,n.y-g.y)<g.r+10*K){const b=g;g=null;dedo=null;AB=[];deshaz(b);R.push({x:b.x,y:b.y,m:b.r*1.3,k:b.k,t:.2});texto(b.x,b.y,'¡Pinchada!',30);tiembla=.18;nota(620,.28,.24,90,'triangle');vibra([20,30,20]);if(!aprendido)aviso('Cuidado con los pinchos. Prueba otra vez',99);break}}
+ if((muestra+=d)>.1){muestra=0;marca()}if(llena()>=J.lleno)acaba()}
+
+// ---------- Dibujo ----------
+function dibPincho(n){X.save();X.translate(n.x,n.y);X.rotate(n.t*1.4);const e=K*(n.t<1.8?.75+.12*Math.sin(n.t*10):1);X.scale(e,e);X.globalAlpha=n.t<1.8?.5:1;X.beginPath();for(let i=0;i<16;i++){const r=i%2?8:17,a=i/16*VTA;X.lineTo(Math.cos(a)*r,Math.sin(a)*r)}X.closePath();X.fillStyle=X.strokeStyle='#F2F2F4';X.lineWidth=1.5;X.lineJoin='round';X.fill();X.stroke();disco(0,0,4.6);X.fillStyle='#18181B';X.fill();X.restore()}
+function dibPompa(o){if(o.t<0){bola(o);return}const c=COL[o.k],q=o.r;X.save();X.translate(o.x,o.y);
+ if(o.t<.17){const p=o.t/.17,h=2.1*q*p**.8,bx=Math.cos(o.a)*q,by=Math.sin(o.a)*q;X.save();X.beginPath();X.rect(-q*2,-q*2,q*4,q*4);X.arc(bx,by,h,0,VTA,true);X.clip('evenodd');X.drawImage(SP[o.k][q*D>85?1:0],-q*1.04,-q*1.04,q*2.08,q*2.08);X.restore();X.save();disco(0,0,q);X.clip();disco(bx,by,h);X.strokeStyle='rgba(255,255,255,.85)';X.lineWidth=2.4;X.stroke();X.restore()}
+ X.fillStyle=c;for(const z of o.g){const e=o.t-.03;if(e<0||e>z.l)continue;const p=e/z.l,k=(1-Math.exp(-3.4*e))/3.4,l=q*.9+z.v*k,s=z.r*(1-p*p),es=1+z.v/K*Math.exp(-3.4*e)*.004;X.globalAlpha=1-p**3;X.beginPath();X.ellipse(Math.cos(z.a)*l,Math.sin(z.a)*l,s*es,s/Math.sqrt(es),z.a,0,VTA);X.fill()}X.restore()}
+function pinta(){X.setTransform(D,0,0,D,0,0);X.clearRect(0,0,W,H);X.save();if(tiembla>0&&!calm.matches)X.translate((rnd()-.5)*tiembla*30,(rnd()-.5)*tiembla*30);
+ if(g&&g.n>=J.minimo){const a=g.n>=J.arrasa;disco(g.x,g.y,alcance(g));X.fillStyle=COL[g.k];X.globalAlpha=a?.12:.04;X.fill();X.globalAlpha=a?.9:.3;X.setLineDash([3,9]);X.lineCap='round';X.lineWidth=2;X.strokeStyle=COL[g.k];X.stroke();X.setLineDash([]);X.globalAlpha=1}
+ if(g)for(const b of B)if(b.k===g.k)puente(g,g.r*.97,b,b.r*.95,COL[g.k]);
+ for(const b of B)bola(b);
+ if(g){for(const b of AB){puente(g,g.r*.97,b,b.r*.95,COL[g.k]);bola(b)}bola(g);const p=(performance.now()/1000)%1.4/1.4;disco(g.x,g.y,g.r+2+p*12*K);X.strokeStyle=COL[g.k];X.globalAlpha=.7*(1-p)**1.5;X.lineWidth=3;X.stroke();X.globalAlpha=1;
+  if(g.n>1){X.fillStyle=TXT[g.k];X.textAlign='center';X.textBaseline='middle';X.font=`800 ${g.r}px Outfit,system-ui,sans-serif`;X.fillText(g.n,g.x,g.y+g.r*.05)}}
+ for(const r of R){const p=r.t,e=1-(1-p)**3;disco(r.x,r.y,r.m*e);X.strokeStyle=X.fillStyle=COL[r.k];X.globalAlpha=.18*(1-p);X.fill();X.globalAlpha=1-p;X.lineWidth=(10*(1-p)+1)*K;X.stroke();X.globalAlpha=1}
+ for(const o of EX)dibPompa(o);for(const n of N)dibPincho(n);
+ X.textAlign='center';X.textBaseline='middle';X.lineJoin='round';X.strokeStyle='#18181B';for(const f of F){const s=Math.min(1,f.t/.12),z=f.z*(s<1?.6+.55*s:1+.15*Math.max(0,1-(f.t-.12)/.12));X.globalAlpha=Math.min(1,(1.3-f.t)*2.5);X.font=`800 ${z}px Outfit,system-ui,sans-serif`;const w=X.measureText(f.s).width/2+12,x=Math.max(Math.max(w,f.s2?100:0),Math.min(W-Math.max(w,f.s2?100:0),f.x)),y=Math.max(50,Math.min(H-50,f.y))-f.t*26;X.lineWidth=7;X.strokeText(f.s,x,y);X.fillStyle='#fff';X.fillText(f.s,x,y);if(f.s2){X.font='600 17px Outfit,system-ui,sans-serif';X.lineWidth=5;X.strokeText(f.s2,x,y+z*.72);X.fillStyle='#FFE08A';X.fillText(f.s2,x,y+z*.72)}}X.globalAlpha=1;X.restore()}
+
+function hueco(){for(let k=0;k<4;k++){for(const b of B){const x=(b.x-W/2)/(W*.47+b.r),y=(b.y-H/2+44)/(185+b.r),l=Math.hypot(x,y)||.01;if(l<1){b.y+=(y<0?-1:1)*(1-l)*60;b.x+=x/l*(1-l)*20}}separa(true)}}
+function fondo(d){ // las burbujas de la portada flotan solas
+ for(const b of B){b.a+=(rnd()-.5)*d*4;b.vx+=Math.cos(b.a)*30*K*d;b.vy+=Math.sin(b.a)*30*K*d;b.vx*=.4**d;b.vy*=.4**d;b.x+=b.vx*d;b.y+=b.vy*d}hueco()}
+function bucle(t){raf=0;let d=Math.min(.034,Math.max(.001,(t-t0)/1000));t0=t;
+ if(modo==='juego'){if(freno>0)freno-=d;else{paso(d)}}else if(modo==='inicio'&&!calm.matches)fondo(d);
+ if(modo!=='pausa'){tiembla=Math.max(0,tiembla-d);if(avT<90&&(avT-=d)<=0&&$('aviso').textContent)$('aviso').textContent='';
+  for(const o of EX)o.t+=d;EX=EX.filter(o=>o.t<.8);for(const r of R)r.t+=d*2;R=R.filter(r=>r.t<1);for(const f of F)f.t+=d;F=F.filter(f=>f.t<1.3)}
+ $('pts').textContent=num(pts);pinta();if(modo==='juego'||modo==='inicio'&&!calm.matches||modo==='fin'&&(EX.length||F.length||R.length))sigue()}
+function sigue(){if(!raf)raf=requestAnimationFrame(t=>{if(t-t0>100)t0=t-16;bucle(t)})}
+
+// ---------- Mandos ----------
+const pos=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top,id:e.pointerId}};
+cv.addEventListener('pointerdown',e=>{e.preventDefault();if(modo!=='juego'||g)return;dedo=pos(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}coge();if(!g)dedo=null});
+cv.addEventListener('pointermove',e=>{if(dedo&&e.pointerId===dedo.id)dedo=pos(e)});
+cv.addEventListener('pointerup',e=>{if(g&&dedo&&e.pointerId===dedo.id)suelta()});
+cv.addEventListener('pointercancel',e=>{if(g&&dedo&&e.pointerId===dedo.id)suelta(true)});
+document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)para()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='p')modo==='pausa'?sigueJuego():para()});
+function sigueJuego(){audio();modo='juego';$('pausa').hidden=true;sigue()}
+$('jugar').onclick=$('otra').onclick=$('otra2').onclick=()=>hayNueva?location.reload():empieza();$('seguir').onclick=sigueJuego;$('pau').onclick=para;
+function dibSon(){$('son').setAttribute('aria-pressed',sonido);$('son').innerHTML='<svg aria-hidden="true" width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="#F2F2F4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.500v5h3.500L11 17.500v-13L6.500 8.500Z" fill="#F2F2F4"/>'+(sonido?'<path d="M14.500 8a4 4 0 0 1 0 6M17 5.500a8 8 0 0 1 0 11"/>':'<path d="M15 8.500l5 5M20 8.500l-5 5"/>')+'</svg>'}
+$('son').onclick=()=>{sonido=!sonido;guarda('burbujas-sonido',sonido?'si':'no');dibSon();audio();nota(440,.1,.12,660)};
+dibSon();$('recIni').textContent=record?'Tu récord: '+num(record):'';
+new ResizeObserver(tam).observe($('caja'));tam();
+for(let i=0;i<34;i++)B.push(nueva(false));for(let k=0;k<60;k++)hueco();pinta();sigue();
+// ---------- Actualización: si hay versión nueva, se recarga fuera de la partida ----------
+const VER=document.querySelector('meta[name=app-version]').content;let hayNueva=false;
+async function comprueba(){try{const x=await fetch('./?comprobar='+Date.now(),{cache:'no-store'});if(!x.ok)return;const v=/<meta name="app-version" content="([^"]+)"/.exec(await x.text())?.[1];if(v&&v!==VER){let ya='';try{ya=sessionStorage.getItem('bubbleboom-ver');sessionStorage.setItem('bubbleboom-ver',v)}catch(e){}if(ya!==v){hayNueva=true;if(modo==='inicio')location.reload()}}}catch(e){}}
+if(location.protocol.startsWith('http')){if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});comprueba();document.addEventListener('visibilitychange',()=>{if(!document.hidden)comprueba()})}
+if(document.fonts)document.fonts.load('800 40px Outfit').catch(()=>{});
+}
+</script>
+</body>
+</html>
